@@ -8,6 +8,7 @@ from tensorflow.keras import layers, models
 from sklearn.metrics import confusion_matrix, classification_report
 from sklearn.utils.class_weight import compute_class_weight
 
+
 # ============================================================
 # 1. PROJECT CONFIGURATION
 # ============================================================
@@ -72,6 +73,7 @@ print(class_names)
 
 print(f"\nNumber of classes: {NUM_CLASSES}")
 
+
 # ============================================================
 # 3A. CLASS WEIGHTS
 # ============================================================
@@ -95,6 +97,7 @@ class_weights = dict(
 
 print("\nClass weights:")
 print(class_weights)
+
 
 # ============================================================
 # 4. PERFORMANCE OPTIMIZATION
@@ -142,6 +145,7 @@ model = models.Sequential([
 
     layers.Rescaling(1.0 / 255),
 
+
     # ========================================================
     # CONVOLUTION BLOCK 1
     # ========================================================
@@ -160,6 +164,7 @@ model = models.Sequential([
     ),
 
     layers.Dropout(0.10),
+
 
     # ========================================================
     # CONVOLUTION BLOCK 2
@@ -180,6 +185,7 @@ model = models.Sequential([
 
     layers.Dropout(0.15),
 
+
     # ========================================================
     # CONVOLUTION BLOCK 3
     # ========================================================
@@ -199,6 +205,7 @@ model = models.Sequential([
 
     layers.Dropout(0.20),
 
+
     # ========================================================
     # CONVOLUTION BLOCK 4
     # ========================================================
@@ -212,19 +219,29 @@ model = models.Sequential([
 
     layers.BatchNormalization(),
 
-    # IMPORTANT:
-    # No fourth MaxPooling2D here.
+    # --------------------------------------------------------
+    # FOURTH POOLING LAYER
+    # --------------------------------------------------------
+    # Before pooling: 16 x 16
+    # After pooling :  8 x 8
     #
-    # This preserves more spatial information and is useful
-    # for the pooling analysis in this project.
+    # This deliberately removes more spatial information.
+    # It is used to study the effect of aggressive pooling.
+    # --------------------------------------------------------
+
+    layers.MaxPooling2D(
+        (2, 2)
+    ),
 
     layers.Dropout(0.20),
+
 
     # ========================================================
     # FEATURE EXTRACTION
     # ========================================================
 
     layers.GlobalAveragePooling2D(),
+
 
     # ========================================================
     # FULLY CONNECTED LAYER
@@ -238,6 +255,7 @@ model = models.Sequential([
     layers.BatchNormalization(),
 
     layers.Dropout(0.20),
+
 
     # ========================================================
     # OUTPUT LAYER
@@ -283,9 +301,6 @@ callbacks = [
     # --------------------------------------------------------
     # Early stopping
     # --------------------------------------------------------
-    # IMPORTANT:
-    # We monitor validation accuracy because our best model
-    # is selected using validation accuracy.
 
     tf.keras.callbacks.EarlyStopping(
         monitor="val_accuracy",
