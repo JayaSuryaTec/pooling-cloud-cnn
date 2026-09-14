@@ -8,14 +8,13 @@ from tensorflow.keras import layers, models
 from sklearn.metrics import confusion_matrix, classification_report
 from sklearn.utils.class_weight import compute_class_weight
 
-
 # ============================================================
 # 1. PROJECT CONFIGURATION
 # ============================================================
 
 IMG_SIZE = (128, 128)
 BATCH_SIZE = 32
-EPOCHS = 30
+EPOCHS = 50
 
 TRAIN_DIR = "dataset/train"
 VAL_DIR = "dataset/validation"
@@ -73,6 +72,29 @@ print(class_names)
 
 print(f"\nNumber of classes: {NUM_CLASSES}")
 
+# ============================================================
+# 3A. CLASS WEIGHTS
+# ============================================================
+
+train_labels = []
+
+for _, labels in train_dataset:
+    train_labels.extend(labels.numpy())
+
+train_labels = np.array(train_labels)
+
+class_weights_array = compute_class_weight(
+    class_weight="balanced",
+    classes=np.unique(train_labels),
+    y=train_labels
+)
+
+class_weights = dict(
+    enumerate(class_weights_array)
+)
+
+print("\nClass weights:")
+print(class_weights)
 
 # ============================================================
 # 4. PERFORMANCE OPTIMIZATION
@@ -80,75 +102,24 @@ print(f"\nNumber of classes: {NUM_CLASSES}")
 
 AUTOTUNE = tf.data.AUTOTUNE
 
-train_dataset = train_dataset.prefetch(
-    buffer_size=AUTOTUNE
-)
-
-val_dataset = val_dataset.prefetch(
-    buffer_size=AUTOTUNE
-)
-
-test_dataset = test_dataset.prefetch(
-    buffer_size=AUTOTUNE
-)
+train_dataset = train_dataset.prefetch(AUTOTUNE)
+val_dataset = val_dataset.prefetch(AUTOTUNE)
+test_dataset = test_dataset.prefetch(AUTOTUNE)
 
 
 # ============================================================
-# 5. CALCULATE CLASS WEIGHTS
-# ============================================================
-
-print("\nCalculating class weights...")
-
-class_counts = []
-
-for class_name in class_names:
-    class_path = os.path.join(TRAIN_DIR, class_name)
-
-    count = len([
-        file for file in os.listdir(class_path)
-        if file.lower().endswith((".jpg", ".jpeg", ".png"))
-    ])
-
-    class_counts.append(count)
-
-class_weights_array = compute_class_weight(
-    class_weight="balanced",
-    classes=np.arange(NUM_CLASSES),
-    y=np.concatenate([
-        np.full(count, index)
-        for index, count in enumerate(class_counts)
-    ])
-)
-
-class_weights = {
-    index: float(weight)
-    for index, weight in enumerate(class_weights_array)
-}
-
-print("\nClass weights:")
-for index, class_name in enumerate(class_names):
-    print(f"{class_name}: {class_weights[index]:.4f}")
-
-
-# ============================================================
-# 6. DATA AUGMENTATION
+# 5. DATA AUGMENTATION
 # ============================================================
 
 data_augmentation = tf.keras.Sequential([
-
     layers.RandomFlip("horizontal"),
-
-    layers.RandomRotation(0.1),
-
-    layers.RandomZoom(0.1),
-
-    layers.RandomContrast(0.1)
-
+    layers.RandomRotation(0.05),
+    layers.RandomZoom(0.05),
 ], name="data_augmentation")
 
 
 # ============================================================
-# 7. CNN MODEL
+# 6. CNN MODEL
 # ============================================================
 
 model = models.Sequential([
@@ -171,9 +142,9 @@ model = models.Sequential([
 
     layers.Rescaling(1.0 / 255),
 
-    # --------------------------------------------------------
-    # Convolution Block 1
-    # --------------------------------------------------------
+    # ========================================================
+    # CONVOLUTION BLOCK 1
+    # ========================================================
 
     layers.Conv2D(
         32,
@@ -188,11 +159,11 @@ model = models.Sequential([
         (2, 2)
     ),
 
-    layers.Dropout(0.15),
+    layers.Dropout(0.10),
 
-    # --------------------------------------------------------
-    # Convolution Block 2
-    # --------------------------------------------------------
+    # ========================================================
+    # CONVOLUTION BLOCK 2
+    # ========================================================
 
     layers.Conv2D(
         64,
@@ -207,11 +178,11 @@ model = models.Sequential([
         (2, 2)
     ),
 
-    layers.Dropout(0.20),
+    layers.Dropout(0.15),
 
-    # --------------------------------------------------------
-    # Convolution Block 3
-    # --------------------------------------------------------
+    # ========================================================
+    # CONVOLUTION BLOCK 3
+    # ========================================================
 
     layers.Conv2D(
         128,
@@ -226,11 +197,11 @@ model = models.Sequential([
         (2, 2)
     ),
 
-    layers.Dropout(0.25),
+    layers.Dropout(0.20),
 
-    # --------------------------------------------------------
-    # Convolution Block 4
-    # --------------------------------------------------------
+    # ========================================================
+    # CONVOLUTION BLOCK 4
+    # ========================================================
 
     layers.Conv2D(
         256,
@@ -241,21 +212,23 @@ model = models.Sequential([
 
     layers.BatchNormalization(),
 
-    layers.MaxPooling2D(
-        (2, 2)
-    ),
+    # IMPORTANT:
+    # No fourth MaxPooling2D here.
+    #
+    # This preserves more spatial information and is useful
+    # for the pooling analysis in this project.
 
-    layers.Dropout(0.30),
+    layers.Dropout(0.20),
 
-    # --------------------------------------------------------
-    # Feature extraction
-    # --------------------------------------------------------
+    # ========================================================
+    # FEATURE EXTRACTION
+    # ========================================================
 
     layers.GlobalAveragePooling2D(),
 
-    # --------------------------------------------------------
-    # Fully connected layer
-    # --------------------------------------------------------
+    # ========================================================
+    # FULLY CONNECTED LAYER
+    # ========================================================
 
     layers.Dense(
         128,
@@ -264,11 +237,11 @@ model = models.Sequential([
 
     layers.BatchNormalization(),
 
-    layers.Dropout(0.5),
+    layers.Dropout(0.20),
 
-    # --------------------------------------------------------
-    # Output layer
-    # --------------------------------------------------------
+    # ========================================================
+    # OUTPUT LAYER
+    # ========================================================
 
     layers.Dense(
         NUM_CLASSES,
@@ -279,24 +252,20 @@ model = models.Sequential([
 
 
 # ============================================================
-# 8. COMPILE MODEL
+# 7. COMPILE MODEL
 # ============================================================
 
 model.compile(
-
     optimizer=tf.keras.optimizers.Adam(
-        learning_rate=0.0005
+        learning_rate=0.0001
     ),
-
     loss="sparse_categorical_crossentropy",
-
     metrics=["accuracy"]
-
 )
 
 
 # ============================================================
-# 9. DISPLAY MODEL
+# 8. DISPLAY MODEL
 # ============================================================
 
 print("\nCNN MODEL SUMMARY")
@@ -306,7 +275,7 @@ model.summary()
 
 
 # ============================================================
-# 10. CALLBACKS
+# 9. CALLBACKS
 # ============================================================
 
 callbacks = [
@@ -314,15 +283,16 @@ callbacks = [
     # --------------------------------------------------------
     # Early stopping
     # --------------------------------------------------------
+    # IMPORTANT:
+    # We monitor validation accuracy because our best model
+    # is selected using validation accuracy.
 
     tf.keras.callbacks.EarlyStopping(
-
-        monitor="val_loss",
-
-        patience=7,
-
-        restore_best_weights=True
-
+        monitor="val_accuracy",
+        mode="max",
+        patience=10,
+        restore_best_weights=True,
+        verbose=1
     ),
 
     # --------------------------------------------------------
@@ -330,15 +300,11 @@ callbacks = [
     # --------------------------------------------------------
 
     tf.keras.callbacks.ReduceLROnPlateau(
-
         monitor="val_loss",
-
         factor=0.5,
-
-        patience=3,
-
-        min_lr=1e-6
-
+        patience=4,
+        min_lr=1e-6,
+        verbose=1
     ),
 
     # --------------------------------------------------------
@@ -346,88 +312,71 @@ callbacks = [
     # --------------------------------------------------------
 
     tf.keras.callbacks.ModelCheckpoint(
-
         filepath=os.path.join(
             MODEL_DIR,
             "cloud_classifier.keras"
         ),
-
         monitor="val_accuracy",
-
-        save_best_only=True
-
+        mode="max",
+        save_best_only=True,
+        verbose=1
     )
 
 ]
 
 
 # ============================================================
-# 11. TRAIN CNN
+# 10. TRAIN CNN
 # ============================================================
 
 print("\nStarting CNN training...")
 print("=" * 60)
 
 history = model.fit(
-
     train_dataset,
-
     validation_data=val_dataset,
-
     epochs=EPOCHS,
-
-    class_weight=class_weights,
-
-    callbacks=callbacks
-
+    callbacks=callbacks,
+    class_weight=class_weights
 )
 
 
 # ============================================================
-# 12. EVALUATE MODEL ON TEST DATA
+# 11. EVALUATE MODEL ON TEST DATA
 # ============================================================
 
 print("\nEvaluating model on test dataset...")
 print("=" * 60)
 
 test_loss, test_accuracy = model.evaluate(
-    test_dataset
+    test_dataset,
+    verbose=1
 )
 
 print(f"\nTest Loss     : {test_loss:.4f}")
-
-print(
-    f"Test Accuracy : {test_accuracy:.4f}"
-)
-
-print(
-    f"Test Accuracy : {test_accuracy * 100:.2f}%"
-)
+print(f"Test Accuracy : {test_accuracy:.4f}")
+print(f"Test Accuracy : {test_accuracy * 100:.2f}%")
 
 
 # ============================================================
-# 13. SAVE FINAL MODEL
+# 12. SAVE FINAL MODEL
 # ============================================================
 
-model.save(
-
-    os.path.join(
-        MODEL_DIR,
-        "cloud_classifier_final.keras"
-    )
-
+final_model_path = os.path.join(
+    MODEL_DIR,
+    "cloud_classifier_final.keras"
 )
 
-print("\nModel saved successfully!")
+model.save(final_model_path)
+
+print("\nFinal model saved successfully!")
 
 
 # ============================================================
-# 14. ACCURACY GRAPH
+# 13. ACCURACY GRAPH
 # ============================================================
 
-plt.figure(
-    figsize=(10, 6)
-)
+plt.figure(figsize=(10, 6))
 
 plt.plot(
     history.history["accuracy"],
@@ -443,41 +392,29 @@ plt.title(
     "CNN Training and Validation Accuracy"
 )
 
-plt.xlabel(
-    "Epoch"
-)
-
-plt.ylabel(
-    "Accuracy"
-)
+plt.xlabel("Epoch")
+plt.ylabel("Accuracy")
 
 plt.legend()
-
 plt.grid(True)
 
 plt.savefig(
-
     os.path.join(
         RESULT_DIR,
         "accuracy_plot.png"
     ),
-
     dpi=300,
-
     bbox_inches="tight"
-
 )
 
 plt.show()
 
 
 # ============================================================
-# 15. LOSS GRAPH
+# 14. LOSS GRAPH
 # ============================================================
 
-plt.figure(
-    figsize=(10, 6)
-)
+plt.figure(figsize=(10, 6))
 
 plt.plot(
     history.history["loss"],
@@ -493,36 +430,26 @@ plt.title(
     "CNN Training and Validation Loss"
 )
 
-plt.xlabel(
-    "Epoch"
-)
-
-plt.ylabel(
-    "Loss"
-)
+plt.xlabel("Epoch")
+plt.ylabel("Loss")
 
 plt.legend()
-
 plt.grid(True)
 
 plt.savefig(
-
     os.path.join(
         RESULT_DIR,
         "loss_plot.png"
     ),
-
     dpi=300,
-
     bbox_inches="tight"
-
 )
 
 plt.show()
 
 
 # ============================================================
-# 16. PREDICTIONS
+# 15. PREDICTIONS
 # ============================================================
 
 print("\nGenerating predictions...")
@@ -551,20 +478,39 @@ for images, labels in test_dataset:
     )
 
 
+# Convert to NumPy arrays
+
+y_true = np.array(y_true)
+y_pred = np.array(y_pred)
+
+
+# ============================================================
+# 16. PREDICTION DISTRIBUTION
+# ============================================================
+
+prediction_counts = np.bincount(
+    y_pred,
+    minlength=NUM_CLASSES
+)
+
+print("\nPrediction distribution:")
+
+for index, class_name in enumerate(class_names):
+
+    print(
+        f"{class_name}: {prediction_counts[index]}"
+    )
+
+
 # ============================================================
 # 17. CLASSIFICATION REPORT
 # ============================================================
 
 report = classification_report(
-
     y_true,
-
     y_pred,
-
     target_names=class_names,
-
     zero_division=0
-
 )
 
 print("\nCLASSIFICATION REPORT")
@@ -573,14 +519,11 @@ print("=" * 60)
 print(report)
 
 with open(
-
     os.path.join(
         RESULT_DIR,
         "classification_report.txt"
     ),
-
     "w"
-
 ) as file:
 
     file.write(report)
@@ -591,35 +534,21 @@ with open(
 # ============================================================
 
 cm = confusion_matrix(
-
     y_true,
-
     y_pred
-
 )
-
 
 plt.figure(
-
     figsize=(12, 10)
-
 )
-
 
 sns.heatmap(
-
     cm,
-
     annot=True,
-
     fmt="d",
-
     xticklabels=class_names,
-
     yticklabels=class_names
-
 )
-
 
 plt.title(
     "Cloud Classification Confusion Matrix"
@@ -633,20 +562,14 @@ plt.ylabel(
     "True Class"
 )
 
-
 plt.savefig(
-
     os.path.join(
         RESULT_DIR,
         "confusion_matrix.png"
     ),
-
     dpi=300,
-
     bbox_inches="tight"
-
 )
-
 
 plt.show()
 
@@ -666,7 +589,6 @@ print(
 print(
     "=" * 60
 )
-
 
 print("\nGenerated files:")
 
